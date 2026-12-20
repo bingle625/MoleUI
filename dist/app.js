@@ -45,8 +45,6 @@ function countUp(el, to, fmt = (v) => Math.round(v), dur = 950) {
   requestAnimationFrame(tick);
 }
 
-function sh(str) { return "'" + String(str).replace(/'/g, "'\\''") + "'"; }
-
 /* ================= i18n ================= */
 
 const I18N = {
@@ -330,15 +328,17 @@ tlisten("task-done", (e) => {
   taskHandlers.delete(e.payload.id);
   if (handler && handler.onDone) handler.onDone(e.payload.code);
 });
-function runTask(id, command, onLine, onDone) {
+// The backend only accepts named actions (see action_command in main.rs);
+// no shell text is ever sent from the webview.
+function runTask(id, action, args, onLine, onDone) {
   taskHandlers.set(id, { onLine, onDone });
-  return inv("run_capture", { id, command }).catch((err) => {
+  return inv("run_capture", { id, action, args }).catch((err) => {
     taskHandlers.delete(id);
     if (onDone) onDone(-1);
     toast(String(err), "err");
   });
 }
-const runJson = (command) => inv("run_json", { command });
+const runJson = (action, ...args) => inv("run_json", { action, args });
 
 /* pty runner (sudo flows share the terminal pty) */
 let ptyOwner = null;
@@ -376,11 +376,18 @@ tlisten("pty-exit", (e) => {
     termRunning = false;
   }
 });
-async function runPtyTask(command, onLine, onDone) {
+async function runSudoTask(action, onLine, onDone) {
   ptyOwner = "runner";
   runnerBuf = "";
   runnerHandler = { onLine, onDone };
-  currentGen = await inv("pty_spawn", { command, cols: 160, rows: 40 });
+  try {
+    currentGen = await inv("pty_spawn", { action, args: [], sudo: true, lang, cols: 160, rows: 40 });
+  } catch (err) {
+    runnerHandler = null;
+    ptyOwner = null;
+    toast(String(err), "err");
+    if (onDone) onDone(-1);
+  }
 }
 
 /* ================= ui infra ================= */
@@ -499,8 +506,7 @@ async function dashEnter() {
   $("#dash-greet").textContent = t(hour < 12 ? "dash.morning" : hour < 18 ? "dash.afternoon" : "dash.evening");
   $("#dash-sub").textContent = t("dash.sub");
   try {
-    const root = await getMoleRoot();
-    const raw = await runJson(`${sh(root + "/bin/status-go")} -json`);
+    const raw = await runJson("status");
     const stat = JSON.parse(raw);
     lastStatus = stat;
     if (stat.health_score != null) countUp($("#dash-health"), stat.health_score, (v) => t("dash.scoreFmt", { n: Math.round(v) }));
@@ -514,7 +520,7 @@ async function dashEnter() {
     }
   } catch (_) {}
   try {
-    const hist = JSON.parse(await runJson("mole history --json </dev/null"));
+    const hist = JSON.parse(await runJson("history"));
     const done = (hist.sessions || []).find((s) => s.ended_at && parseSize(s.size) > 0);
     $("#dash-last").textContent = done
       ? `${done.started_at.split(" ")[0]} · ${t("dash.freedFmt", { size: done.size })}`
@@ -550,30 +556,27 @@ const SECTION_META = {
 const SF_MODS = {
   clean: {
     title: () => t("clean.title"), sub: () => t("clean.sub"),
-    scanCmd: "mole clean --dry-run </dev/null",
+    scanAction: "scan_clean",
     sysToggle: true, sections: true,
     actionLabel: () => t("sf.cleanNow"),
   },
   optimize: {
     title: () => t("optimize.title"), sub: () => t("optimize.sub"),
-    scanCmd: "mole optimize --dry-run </dev/null",
+    scanAction: "scan_optimize",
     sysToggle: true, sections: false,
     actionLabel: () => t("optimize.run"),
-    runCmd: "mole optimize </dev/null",
   },
   purge: {
     title: () => t("purge.title"), sub: () => t("purge.sub"),
-    scanCmd: "mole purge --dry-run </dev/null",
+    scanAction: "scan_purge",
     sysToggle: false, sections: false,
     actionLabel: () => t("purge.run"),
-    runCmd: "mole purge </dev/null",
   },
   installer: {
     title: () => t("installer.title"), sub: () => t("installer.sub"),
-    scanCmd: "mole installer --dry-run </dev/null",
+    scanAction: "scan_installer",
     sysToggle: false, sections: false,
     actionLabel: () => t("installer.run"),
-    runCmd: "mole installer </dev/null",
   },
 };
 
@@ -598,7 +601,7 @@ function sfScan(mod) {
   const conf = SF_MODS[mod];
   sfState[mod] = { phase: "scanning", log: [], lastLine: "" };
   sfRender(mod);
-  runTask("scan-" + mod, conf.scanCmd,
+  runTask("scan-" + mod, conf.scanAction, [],
     (line) => {
       const st = sfState[mod];
       if (!st || st.phase !== "scanning") return;
@@ -870,7 +873,7 @@ async function sfRun(mod) {
     let freed = "", stats = [];
     try {
       const histCmd = { clean: "clean", optimize: "optimize", purge: "purge", installer: "installer" }[mod];
-      const hist = JSON.parse(await runJson("mole history --json </dev/null"));
+      const hist = JSON.parse(await runJson("history"));
       const sess = (hist.sessions || []).find((s) => s.command === histCmd);
       if (sess) {
         if (parseSize(sess.size) > 0) freed = t("sf.freedFmt", { size: sess.size });
@@ -889,13 +892,8 @@ async function sfRun(mod) {
     refreshCli();
   };
 
-  const baseCmd = conf.sections ? "mole clean </dev/null" : conf.runCmd;
-  if (useSystem) {
-    const ap = await inv("ensure_askpass", { lang });
-    runPtyTask(`export SUDO_ASKPASS=${sh(ap)}; sudo -A -v && ${baseCmd}`, onLine, onDone);
-  } else {
-    runTask("run-" + mod, baseCmd, onLine, onDone);
-  }
+  if (useSystem) runSudoTask("run_" + mod, onLine, onDone);
+  else runTask("run-" + mod, "run_" + mod, [], onLine, onDone);
 }
 
 /* ================= uninstall ================= */
@@ -909,7 +907,7 @@ async function unEnter() {
 async function unLoad() {
   $("#un-grid").innerHTML = `<div class="glass center-card"><div class="spin-ring"></div></div>`;
   try {
-    const raw = await runJson("mole uninstall --list </dev/null");
+    const raw = await runJson("uninstall_list");
     unApps = JSON.parse(raw.trim());
     unApps.sort((a, b) => parseSize(b.size) - parseSize(a.size));
   } catch (_) { unApps = []; }
@@ -971,7 +969,7 @@ function unDetail(app) {
   cancel.onclick = () => { inv("kill_task", { id: "un-dry" }).catch(() => {}); mask.remove(); };
 
   const lines = [];
-  runTask("un-dry", `mole uninstall --dry-run ${sh(app.uninstall_name || app.name)} </dev/null`,
+  runTask("un-dry", "uninstall_dry", [app.uninstall_name || app.name],
     (line) => {
       const lt = line.trim();
       if (lt && (lt.startsWith("/") || lt.includes(" /"))) lines.push(lt);
@@ -987,7 +985,7 @@ function unDetail(app) {
     const ok = await askConfirm(t("un.confirmTitle", { name: app.name }), "");
     if (!ok) return;
     toast(t("sf.working"));
-    runTask("un-run", `mole uninstall ${sh(app.uninstall_name || app.name)} </dev/null`, null, async () => {
+    runTask("un-run", "uninstall", [app.uninstall_name || app.name], null, async () => {
       toast(t("un.done", { name: app.name }), "ok");
       await unLoad();
       if (currentView === "uninstall") unRender();
@@ -998,11 +996,6 @@ function unDetail(app) {
 /* ================= analyze ================= */
 
 let anStack = [];
-let moleRootCache = null;
-async function getMoleRoot() {
-  if (!moleRootCache) moleRootCache = await inv("mole_root");
-  return moleRootCache;
-}
 function anEnter() {
   if (!anStack.length) anStack = [window.__HOME__ || "/Users"];
   anLoad();
@@ -1024,8 +1017,7 @@ async function anLoad() {
   const listEl = $("#an-list");
   listEl.innerHTML = `<div class="glass center-card"><div class="spin-ring"></div><p class="muted">${esc(t("an.scanning"))}</p></div>`;
   try {
-    const root = await getMoleRoot();
-    const raw = await runJson(`${sh(root + "/bin/analyze-go")} -json ${sh(path)}`);
+    const raw = await runJson("analyze", path);
     const data = JSON.parse(raw);
     const entries = (data.entries || []).sort((a, b) => b.size - a.size).slice(0, 60);
     listEl.innerHTML = "";
@@ -1058,8 +1050,7 @@ function stEnter() {
 }
 async function stTick() {
   try {
-    const root = await getMoleRoot();
-    const raw = await runJson(`${sh(root + "/bin/status-go")} -json`);
+    const raw = await runJson("status");
     const s = JSON.parse(raw);
     lastStatus = s;
     stRender(s);
@@ -1136,7 +1127,7 @@ async function hiEnter() {
   const el = $("#hi-list");
   el.innerHTML = `<div class="glass center-card"><div class="spin-ring"></div></div>`;
   try {
-    const hist = JSON.parse(await runJson("mole history --json </dev/null"));
+    const hist = JSON.parse(await runJson("history"));
     const sessions = (hist.sessions || []).filter((s) => s.operation_count > 0 || parseSize(s.size) > 0);
     el.innerHTML = "";
     if (!sessions.length) {
@@ -1190,19 +1181,20 @@ function advEnter() {
       try { fitAddon.fit(); inv("pty_resize", { cols: term.cols, rows: term.rows }).catch(() => {}); } catch (_) {}
     }).observe($("#terminal-wrap"));
     const chips = $("#adv-chips");
-    ["mole", "mole clean", "mole status", "mole analyze", "mole update"].forEach((c) => {
-      const b = h(`<button class="chip-btn">${esc(c)}</button>`);
-      b.onclick = () => advRun(c);
+    [["mole", "term_mole"], ["mole clean", "term_clean"], ["mole status", "term_status"],
+      ["mole analyze", "term_analyze"], ["mole update", "term_update"]].forEach(([label, action]) => {
+      const b = h(`<button class="chip-btn">${esc(label)}</button>`);
+      b.onclick = () => advRun(action);
       chips.appendChild(b);
     });
   }
   requestAnimationFrame(() => { try { fitAddon.fit(); } catch (_) {} });
 }
-async function advRun(cmd) {
+async function advRun(action) {
   ptyOwner = "advanced";
   term.clear();
   try { fitAddon.fit(); } catch (_) {}
-  currentGen = await inv("pty_spawn", { command: cmd, cols: term.cols, rows: term.rows });
+  currentGen = await inv("pty_spawn", { action, args: [], cols: term.cols, rows: term.rows });
   termRunning = true;
   term.focus();
 }
@@ -1210,9 +1202,8 @@ async function advRun(cmd) {
 /* ================= settings ================= */
 
 async function pickFolders() {
-  const script = `osascript -e 'try' -e 'set fs to choose folder with prompt "MoleUI" with multiple selections allowed' -e 'set out to ""' -e 'repeat with f in fs' -e 'set out to out & POSIX path of f & linefeed' -e 'end repeat' -e 'out' -e 'on error' -e '""' -e 'end try'`;
   try {
-    const out = await runJson(script);
+    const out = await runJson("pick_folders");
     return out.split("\n").map((s) => s.trim()).filter(Boolean)
       .map((p) => (p.length > 1 ? p.replace(/\/+$/, "") : p));
   } catch (_) { return []; }
@@ -1244,10 +1235,6 @@ function renderCliSettingsCard(info) {
   }
 
   const isBundled = !!info.bundled;
-  const bp = info.bundled_path || "";
-  const installCliCmd = bp
-    ? `sudo mkdir -p /usr/local/bin && sudo ln -sf '${bp}' /usr/local/bin/mole && sudo ln -sf '${bp}' /usr/local/bin/mo && echo '✓ /usr/local/bin/mole'`
-    : "";
   const cli = h(`
     <div class="glass set-card">
       <h3>${esc(t("set.cliTitle"))}</h3>
@@ -1256,12 +1243,12 @@ function renderCliSettingsCard(info) {
         : t("set.cliDesc", { v: info.version || "?", p: info.path || "?" }))}</p>
       <div class="set-actions">
         ${isBundled ? `
-        <button class="btn grad small" data-sudo="${esc(installCliCmd)}">${esc(t("set.installCli"))}</button>
-        <button class="btn small" data-cmd="brew install mole </dev/null">${esc(t("set.brewInstall"))}</button>
+        <button class="btn grad small" data-sudo="install_cli">${esc(t("set.installCli"))}</button>
+        <button class="btn small" data-action="brew_install">${esc(t("set.brewInstall"))}</button>
         ` : `
-        <button class="btn grad small" data-cmd="mole update </dev/null">${esc(t("set.update"))}</button>
-        <button class="btn small" data-cmd="mole update --force </dev/null">${esc(t("set.force"))}</button>
-        <button class="btn small" data-cmd="mole update --nightly </dev/null">${esc(t("set.nightly"))}</button>
+        <button class="btn grad small" data-action="update">${esc(t("set.update"))}</button>
+        <button class="btn small" data-action="update_force">${esc(t("set.force"))}</button>
+        <button class="btn small" data-action="update_nightly">${esc(t("set.nightly"))}</button>
         `}
       </div>
       <div class="set-log" hidden></div>
@@ -1283,7 +1270,7 @@ function renderTouchSettingsCard(info) {
       <div class="set-status">${status}</div>
       <div class="set-actions">
         <button class="btn grad small" data-enable-touch>${esc(t("set.touchEnable"))}</button>
-        <button class="btn small" data-cmd="mole touchid enable --dry-run </dev/null">${esc(t("set.touchPreview"))}</button>
+        <button class="btn small" data-action="touchid_dry">${esc(t("set.touchPreview"))}</button>
       </div>
       <div class="set-log" hidden></div>
     </div>`);
@@ -1297,8 +1284,7 @@ function renderTouchSettingsCard(info) {
     log.textContent = t("set.touchWorking") + "\n";
     chip.className = "status-chip";
     chip.textContent = t("set.touchWorking");
-    const ap = await inv("ensure_askpass", { lang });
-    runPtyTask(`export SUDO_ASKPASS=${sh(ap)}; sudo -A -v && mole touchid enable </dev/null`,
+    runSudoTask("touchid_enable",
       (l) => { if (l.trim()) { log.textContent += l + "\n"; log.scrollTop = 1e9; } },
       async () => {
         touchInfo = await inv("touchid_status").catch(() => null);
@@ -1346,7 +1332,7 @@ async function setEnter() {
       <h3>${esc(t("set.compTitle"))}</h3>
       <p class="desc">${esc(t("set.compDesc"))}</p>
       <div class="set-actions">
-        <button class="btn small" data-cmd="mole completion </dev/null">${esc(t("set.compInstall"))}</button>
+        <button class="btn small" data-action="completion">${esc(t("set.compInstall"))}</button>
       </div>
       <div class="set-log" hidden></div>
     </div>`);
@@ -1364,7 +1350,7 @@ async function setEnter() {
     if (!(await askConfirm(t("set.removeCli"), t("set.removeConfirm")))) return;
     const log = $(".set-log", danger);
     log.hidden = false; log.textContent = "";
-    runTask("set-rm", "mole remove </dev/null", (l) => { log.textContent += l + "\n"; log.scrollTop = 1e9; }, () => refreshCli());
+    runTask("set-rm", "remove_cli", [], (l) => { log.textContent += l + "\n"; log.scrollTop = 1e9; }, () => refreshCli());
   };
   g.appendChild(danger);
 
@@ -1427,21 +1413,20 @@ async function setEnter() {
 
 function wireLogButtons(card, idPrefix) {
   const log = $(".set-log", card);
-  $$("[data-cmd]", card).forEach((b, i) => {
+  $$("[data-action]", card).forEach((b, i) => {
     b.onclick = () => {
       log.hidden = false;
       log.textContent = "";
-      runTask(idPrefix + i, b.dataset.cmd,
+      runTask(idPrefix + i, b.dataset.action, [],
         (l) => { if (l.trim()) { log.textContent += l + "\n"; log.scrollTop = 1e9; } },
         () => { refreshCli(); });
     };
   });
   $$("[data-sudo]", card).forEach((b) => {
-    b.onclick = async () => {
+    b.onclick = () => {
       log.hidden = false;
       log.textContent = "";
-      const ap = await inv("ensure_askpass", { lang });
-      runPtyTask(`export SUDO_ASKPASS=${sh(ap)}; sudo -A -v && ${b.dataset.sudo}`,
+      runSudoTask(b.dataset.sudo,
         (l) => { if (l.trim()) { log.textContent += l + "\n"; log.scrollTop = 1e9; } },
         () => { refreshCli(); });
     };
@@ -1462,11 +1447,11 @@ function showMissing() {
     brew, script, log, skip,
   ]);
   skip.onclick = () => mask.remove();
-  const install = (cmd) => {
+  const install = (action) => {
     brew.disabled = script.disabled = true;
     log.hidden = false;
     log.textContent = t("miss.installing") + "\n";
-    runTask("install-mole", cmd,
+    runTask("install-mole", action, [],
       (l) => { if (l.trim()) { log.textContent += l + "\n"; log.scrollTop = 1e9; } },
       async () => {
         const info = await refreshCli();
@@ -1474,8 +1459,8 @@ function showMissing() {
         else { toast(t("miss.fail"), "err"); brew.disabled = script.disabled = false; }
       });
   };
-  brew.onclick = () => install("brew install mole");
-  script.onclick = () => install("curl -fsSL https://raw.githubusercontent.com/tw93/mole/main/install.sh | bash");
+  brew.onclick = () => install("brew_install");
+  script.onclick = () => install("script_install");
 }
 
 window.addEventListener("error", (e) => toast("JS: " + e.message, "err"));
@@ -1485,7 +1470,7 @@ window.addEventListener("unhandledrejection", (e) => toast("Promise: " + (e.reas
 
 (async function boot() {
   applyI18n();
-  try { window.__HOME__ = await runJson("echo $HOME").then((s) => s.trim()); } catch (_) {}
+  try { window.__HOME__ = await runJson("home").then((s) => s.trim()); } catch (_) {}
   const info = await refreshCli();
   cliInfo = info;
   switchView("dashboard");
