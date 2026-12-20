@@ -1,6 +1,6 @@
 [package]
 name = "moleui"
-version = "1.0.0"
+version = "2.1.0"
 description = "Native macOS GUI for the Mole CLI cleanup tool"
 edition = "2021"
 

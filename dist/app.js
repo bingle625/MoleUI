@@ -123,6 +123,13 @@ const I18N = {
     "confirm.yes": "确定", "confirm.no": "取消",
     "toast.stopped": "已停止", "toast.copied": "已复制",
     "task.stop": "停止任务",
+    "dash.scoreFmt": "{n} 分", "dash.freedFmt": "释放了 {size}",
+    "sf.foundFmt": "发现 {n} 项", "sf.selectedFmt": "已选 {n} 项", "sf.nItems": "{n} 项", "sf.freedFmt": "释放 {size}",
+    "st.health": "健康评分", "st.memory": "内存", "st.disk": "磁盘", "st.network": "网络", "st.top": "占用最高",
+    "st.uptime": "已运行 {t}", "st.swap": "交换 {size}",
+    "sec.User essentials": "用户基础", "sec.App caches": "应用缓存", "sec.Browsers": "浏览器",
+    "sec.Cloud & Office": "云盘与办公", "sec.Developer tools": "开发者工具", "sec.Development": "开发者工具",
+    "sec.System": "系统", "sec.System caches": "系统缓存", "sec.Trash": "废纸篓",
   },
   en: {
     "app.subtitle": "Mac cleanup toolbox",
@@ -197,20 +204,117 @@ const I18N = {
     "confirm.yes": "OK", "confirm.no": "Cancel",
     "toast.stopped": "Stopped", "toast.copied": "Copied",
     "task.stop": "Stop task",
+    "dash.scoreFmt": "{n}", "dash.freedFmt": "freed {size}",
+    "sf.foundFmt": "Found {n} items", "sf.selectedFmt": "Selected {n} items", "sf.nItems": "{n} items", "sf.freedFmt": "freed {size}",
+    "st.health": "HEALTH", "st.memory": "MEMORY", "st.disk": "DISK", "st.network": "NETWORK", "st.top": "TOP PROCESSES",
+    "st.uptime": "up {t}", "st.swap": "swap {size}",
+  },
+  ko: {
+    "app.subtitle": "Mac 정리 도구 모음",
+    "group.cleanup": "정리", "group.insight": "살펴보기", "group.more": "더 보기",
+    "nav.dashboard": "대시보드", "nav.clean": "정밀 청소", "nav.uninstall": "앱 삭제",
+    "nav.optimize": "시스템 최적화", "nav.purge": "프로젝트 정리", "nav.installer": "설치 파일",
+    "nav.analyze": "디스크 분석", "nav.status": "시스템 상태", "nav.history": "정리 기록",
+    "nav.advanced": "고급 모드", "nav.settings": "설정",
+    "cli.missing": "Mole이 설치되지 않음", "cli.checking": "확인 중…", "cli.builtin": "내장",
+    "dash.morning": "좋은 아침이에요 ☀️", "dash.afternoon": "좋은 오후예요 🌤️", "dash.evening": "좋은 저녁이에요 🌙",
+    "dash.sub": "Mole이 Mac을 지키고 있어요",
+    "dash.health": "건강 점수", "dash.memory": "메모리 사용량", "dash.lastClean": "마지막 정리",
+    "dash.smartScan": "스마트 스캔", "dash.smartScanSub": "정리할 수 있는 공간을 한 번에 찾아요",
+    "dash.never": "아직 정리한 적 없음", "dash.freed": "확보",
+    "sf.rescan": "다시 스캔", "sf.start": "스캔 시작", "sf.scanning": "스캔 중…", "sf.scanningSub": "Mole이 Mac을 꼼꼼히 살펴보고 있어요. 보통 수십 초 정도 걸려요",
+    "sf.found": "발견", "sf.items": "개 항목", "sf.selected": "선택됨", "sf.cleanNow": "지금 정리",
+    "sf.working": "처리 중…", "sf.done": "완료했어요 🎉", "sf.failed": "문제가 발생했어요",
+    "sf.doneSub": "Mac이 한결 가벼워졌어요", "sf.log": "자세한 로그 보기", "sf.again": "다시 스캔",
+    "sf.emptyTitle": "아주 깨끗해요!", "sf.emptySub": "정리할 항목이 없어요. 지금처럼 유지해 주세요 ✨",
+    "sf.run": "시작", "sf.preview": "아래는 미리보기 결과예요. 버튼을 누르면 실행돼요",
+    "clean.title": "정밀 청소", "clean.sub": "캐시, 로그, 남은 파일을 정리해요. 안전한 항목은 미리 선택돼 있어요",
+    "clean.includeSystem": "시스템 영역 포함",
+    "clean.sysNote": "선택하면 시스템 인증 창이 나타나요 (Touch ID 지원)",
+    "clean.confirmTitle": "정리 확인", "clean.confirm": "선택한 {size}를 정리합니다. 선택 해제한 경로는 제외 목록에 추가됐어요.",
+    "clean.freed": "확보한 공간", "clean.cleaned": "정리 완료",
+    "optimize.title": "시스템 최적화", "optimize.sub": "캐시를 새로 고치고, 데이터베이스를 재구축하고, 시스템 서비스를 재설정해요",
+    "optimize.run": "최적화 시작",
+    "purge.title": "프로젝트 정리", "purge.sub": "node_modules, build 등 오래된 프로젝트 빌드 결과물을 지워요",
+    "purge.run": "빌드 결과물 정리",
+    "installer.title": "설치 파일 정리", "installer.sub": "여기저기 흩어진 DMG / PKG 설치 파일을 찾아요",
+    "installer.run": "설치 파일 정리",
+    "un.sub": "앱 {n}개 · 클릭하면 관련 파일을 확인하고 삭제할 수 있어요", "un.search": "앱 검색…",
+    "un.preview": "관련 파일을 분석하는 중…", "un.willRemove": "다음 항목이 삭제돼요 (휴지통으로 이동되어 복구할 수 있어요):",
+    "un.uninstall": "삭제", "un.cancel": "취소", "un.done": "{name} 삭제 완료",
+    "un.confirmTitle": "{name}을(를) 삭제할까요?",
+    "an.sub": "디스크 공간이 어디에 쓰였는지 확인해요", "an.scanning": "폴더 크기를 계산하는 중…",
+    "an.home": "홈", "an.downloads": "다운로드", "an.apps": "응용 프로그램", "an.root": "루트",
+    "an.daysAgo": "{d}일간 미사용", "an.today": "오늘 사용함",
+    "hi.sub": "모든 정리 내역이 기록돼요", "hi.empty": "아직 정리 기록이 없어요",
+    "hi.removed": "삭제 {n}", "hi.trashed": "휴지통 {n}", "hi.failed": "실패 {n}",
+    "adv.sub": "고급 사용자를 위한 완전한 mole 대화형 터미널",
+    "set.sub": "업데이트, 제외 목록 등",
+    "set.cliTitle": "Mole 명령줄 도구", "set.cliDesc": "현재 버전 {v} · 설치 위치 {p}",
+    "set.cliBundledDesc": "Mole v{v}이 내장되어 있어 앱을 열면 바로 쓸 수 있어요. 터미널에서도 mo/mole 명령을 쓰려면 터미널 명령을 설치하세요.",
+    "set.installCli": "터미널 명령 설치", "set.brewInstall": "Homebrew로 설치",
+    "set.update": "업데이트 확인", "set.force": "강제 재설치", "set.nightly": "Nightly 버전",
+    "set.touchTitle": "sudo에 Touch ID 사용", "set.touchDesc": "켜 두면 관리자 권한이 필요할 때 암호 대신 지문으로 인증할 수 있어요.",
+    "set.touchEnable": "Touch ID 켜기", "set.touchPreview": "변경 사항 미리보기",
+    "set.touchChecking": "Touch ID sudo 상태를 확인하는 중…",
+    "set.touchEnabled": "사용 중 · 설정 위치 {p}",
+    "set.touchDisabled": "사용 안 함 · 시스템 파일을 정리할 때 암호를 여러 번 입력해야 할 수 있어요",
+    "set.touchWorking": "켜는 중이에요. 시스템 인증을 완료해 주세요…",
+    "set.touchDone": "Touch ID sudo를 켰어요",
+    "set.touchFail": "Touch ID sudo 설정을 찾지 못했어요. 로그를 확인해 주세요",
+    "set.compTitle": "셸 명령 자동 완성", "set.compDesc": "터미널의 mo 명령에 Tab 자동 완성을 설정해요.",
+    "set.compInstall": "자동 완성 설치",
+    "set.wlTitle": "제외 목록", "set.wlDesc": "여기에 적은 경로는 절대 정리하지 않아요. 한 줄에 하나씩, 와일드카드를 쓸 수 있어요.",
+    "set.wlClean": "청소 제외 목록", "set.wlOpt": "최적화 제외 목록", "set.save": "저장", "set.saved": "저장됨", "set.addFolder": "＋ 폴더 선택",
+    "set.purgeTitle": "프로젝트 스캔 폴더", "set.purgeDesc": "프로젝트 정리는 이 폴더들만 스캔해요. 한 줄에 절대 경로 하나씩 적어 주세요.",
+    "set.aboutTitle": "MoleUI 정보",
+    "set.thanksTitle": "원작자 tw93에게 감사드려요 ❤️",
+    "set.thanksBody": "훌륭한 오픈 소스 Mac 정리 도구 Mole을 만든 tw93에게 진심으로 감사드립니다. MoleUI는 그래픽 인터페이스일 뿐이고, 핵심 기능은 모두 원본 프로젝트에서 나옵니다. 도움이 됐다면 GitHub에서 Star를 눌러 주세요.",
+    "set.repo": "GitHub 저장소", "set.author": "작성자 페이지", "set.star": "Star 누르기 ⭐",
+    "set.aboutFoot": "MoleUI 2.1 · Mole은 GPL-3.0 오픈 소스 · 원작자와 제휴 관계 없음",
+    "set.dangerTitle": "위험 구역", "set.dangerDesc": "시스템에서 Mole 명령줄 도구를 제거해요.",
+    "set.removeCli": "Mole CLI 제거", "set.removeConfirm": "Mole 명령줄 도구를 정말 제거할까요?",
+    "miss.title": "Mole CLI를 찾을 수 없어요",
+    "miss.body": "내장 또는 시스템 Mole CLI를 찾지 못했어요. 설치 방법을 하나 골라 주세요:",
+    "miss.brew": "Homebrew로 설치 (권장)", "miss.script": "공식 스크립트로 설치",
+    "miss.skip": "나중에 하기", "miss.installing": "Mole을 설치하는 중…", "miss.ok": "Mole 설치 완료 🎉",
+    "miss.fail": "설치하지 못했어요. 다시 시도해 주세요",
+    "confirm.yes": "확인", "confirm.no": "취소",
+    "toast.stopped": "중지됨", "toast.copied": "복사됨",
+    "task.stop": "작업 중지",
+    "dash.scoreFmt": "{n}점", "dash.freedFmt": "{size} 확보",
+    "sf.foundFmt": "{n}개 항목 발견", "sf.selectedFmt": "{n}개 선택됨", "sf.nItems": "{n}개 항목", "sf.freedFmt": "{size} 확보",
+    "st.health": "건강 점수", "st.memory": "메모리", "st.disk": "디스크", "st.network": "네트워크", "st.top": "사용량 상위 프로세스",
+    "st.uptime": "가동 시간 {t}", "st.swap": "스왑 {size}",
+    "sec.User essentials": "사용자 기본 항목", "sec.App caches": "앱 캐시", "sec.Browsers": "브라우저",
+    "sec.Cloud & Office": "클라우드 및 오피스", "sec.Developer tools": "개발 도구", "sec.Development": "개발 도구",
+    "sec.System": "시스템", "sec.System caches": "시스템 캐시", "sec.Trash": "휴지통",
   },
 };
+const LANGS = ["zh", "en", "ko"];
+const LANG_META = {
+  zh: { html: "zh-CN", pill: "中" },
+  en: { html: "en", pill: "EN" },
+  ko: { html: "ko", pill: "한" },
+};
 
-let lang = localStorage.getItem("moleui-lang") ||
-  ((navigator.language || "").toLowerCase().startsWith("zh") ? "zh" : "en");
+function detectLang() {
+  const saved = localStorage.getItem("moleui-lang");
+  if (LANGS.includes(saved)) return saved;
+  const sys = (navigator.language || "").toLowerCase();
+  return sys.startsWith("ko") ? "ko" : sys.startsWith("zh") ? "zh" : "en";
+}
+let lang = detectLang();
 const t = (k, vars) => {
-  let s = (I18N[lang] && I18N[lang][k]) || I18N.zh[k] || k;
+  let s = (I18N[lang] && I18N[lang][k]) || I18N.en[k] || I18N.zh[k] || k;
   if (vars) for (const [key, v] of Object.entries(vars)) s = s.replace("{" + key + "}", v);
   return s;
 };
 function applyI18n() {
-  document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+  document.documentElement.lang = LANG_META[lang].html;
   $$("[data-i18n]").forEach((el) => (el.textContent = t(el.dataset.i18n)));
-  $("#btn-lang").textContent = lang === "zh" ? "EN" : "中";
+  // the pill shows the language a click switches to
+  $("#btn-lang").textContent = LANG_META[LANGS[(LANGS.indexOf(lang) + 1) % LANGS.length]].pill;
   $("#un-search").placeholder = t("un.search");
 }
 
@@ -367,7 +471,7 @@ window.addEventListener("keydown", (e) => {
   }
 });
 $("#btn-lang").addEventListener("click", () => {
-  lang = lang === "zh" ? "en" : "zh";
+  lang = LANGS[(LANGS.indexOf(lang) + 1) % LANGS.length];
   localStorage.setItem("moleui-lang", lang);
   applyI18n();
   switchView(currentView);
@@ -399,8 +503,7 @@ async function dashEnter() {
     const raw = await runJson(`${sh(root + "/bin/status-go")} -json`);
     const stat = JSON.parse(raw);
     lastStatus = stat;
-    const suffix = lang === "zh" ? " 分" : "";
-    if (stat.health_score != null) countUp($("#dash-health"), stat.health_score, (v) => Math.round(v) + suffix);
+    if (stat.health_score != null) countUp($("#dash-health"), stat.health_score, (v) => t("dash.scoreFmt", { n: Math.round(v) }));
     if (stat.memory) countUp($("#dash-mem"), stat.memory.used_percent, (v) => Math.round(v) + "%");
     const disk = pickMainDisk(stat);
     if (disk) {
@@ -414,7 +517,7 @@ async function dashEnter() {
     const hist = JSON.parse(await runJson("mole history --json </dev/null"));
     const done = (hist.sessions || []).find((s) => s.ended_at && parseSize(s.size) > 0);
     $("#dash-last").textContent = done
-      ? `${done.started_at.split(" ")[0]} · ${t("dash.freed")} ${done.size}`
+      ? `${done.started_at.split(" ")[0]} · ${t("dash.freedFmt", { size: done.size })}`
       : t("dash.never");
   } catch (_) { $("#dash-last").textContent = "—"; }
 }
@@ -433,15 +536,15 @@ $$(".quick").forEach((q) => q.addEventListener("click", () => switchView(q.datas
 /* ================= scan flow ================= */
 
 const SECTION_META = {
-  "User essentials": { zh: "用户基础", emoji: "🧺" },
-  "App caches": { zh: "应用缓存", emoji: "📱" },
-  "Browsers": { zh: "浏览器", emoji: "🌐" },
-  "Cloud & Office": { zh: "云盘与办公", emoji: "☁️" },
-  "Developer tools": { zh: "开发者工具", emoji: "🛠️" },
-  "Development": { zh: "开发者工具", emoji: "🛠️" },
-  "System": { zh: "系统", emoji: "🔒" },
-  "System caches": { zh: "系统缓存", emoji: "🔒" },
-  "Trash": { zh: "废纸篓", emoji: "🗑️" },
+  "User essentials": { emoji: "🧺" },
+  "App caches": { emoji: "📱" },
+  "Browsers": { emoji: "🌐" },
+  "Cloud & Office": { emoji: "☁️" },
+  "Developer tools": { emoji: "🛠️" },
+  "Development": { emoji: "🛠️" },
+  "System": { emoji: "🔒" },
+  "System caches": { emoji: "🔒" },
+  "Trash": { emoji: "🗑️" },
 };
 
 const SF_MODS = {
@@ -640,7 +743,7 @@ function sfRender(mod) {
     const head = h(`<div class="result-head"><span class="grad-num" id="sf-total"></span><span class="muted" id="sf-total-sub"></span></div>`);
     body.appendChild(head);
     st.sections.forEach((sec, si) => {
-      const meta = SECTION_META[sec.name] || { zh: sec.name, emoji: "🧩" };
+      const meta = SECTION_META[sec.name] || { emoji: "🧩" };
       const total = sec.items.reduce((a, i) => a + i.size, 0);
       const allChecked = sec.items.every((i) => i.checked);
       const someChecked = sec.items.some((i) => i.checked);
@@ -650,8 +753,8 @@ function sfRender(mod) {
             <input type="checkbox" class="chk sec-chk" ${allChecked ? "checked" : ""}>
             <div class="sec-emoji">${meta.emoji}</div>
             <div class="sec-info">
-              <p class="sec-name">${esc(lang === "zh" ? meta.zh : sec.name)}</p>
-              <p class="sec-meta">${sec.items.length} ${esc(t("sf.items"))}</p>
+              <p class="sec-name">${esc(I18N[lang]["sec." + sec.name] || sec.name)}</p>
+              <p class="sec-meta">${esc(t("sf.nItems", { n: sec.items.length }))}</p>
             </div>
             <span class="sec-size">${fmtBytes(total)}</span>
             <span class="sec-chev">▼</span>
@@ -705,7 +808,7 @@ function sfRender(mod) {
     });
     body.appendChild(wrap);
     bar.hidden = false;
-    $("#sf-bar-text").textContent = `${st.lines.length} ${t("sf.items")}`;
+    $("#sf-bar-text").textContent = t("sf.nItems", { n: st.lines.length });
   }
 }
 
@@ -716,8 +819,8 @@ function sfUpdateTotals(st) {
     if (i.checked) { count++; size += i.size; }
   }));
   $("#sf-total").textContent = fmtBytes(total);
-  $("#sf-total-sub").textContent = `${t("sf.found")} ${st.sections.reduce((a, s) => a + s.items.length, 0)} ${t("sf.items")}`;
-  $("#sf-bar-text").textContent = `${t("sf.selected")} ${count} ${t("sf.items")} · ${fmtBytes(size)}`;
+  $("#sf-total-sub").textContent = t("sf.foundFmt", { n: st.sections.reduce((a, s) => a + s.items.length, 0) });
+  $("#sf-bar-text").textContent = `${t("sf.selectedFmt", { n: count })} · ${fmtBytes(size)}`;
   $("#sf-action").disabled = count === 0;
   st.selSize = size;
 }
@@ -770,8 +873,8 @@ async function sfRun(mod) {
       const hist = JSON.parse(await runJson("mole history --json </dev/null"));
       const sess = (hist.sessions || []).find((s) => s.command === histCmd);
       if (sess) {
-        if (parseSize(sess.size) > 0) freed = (lang === "zh" ? "释放 " : "freed ") + sess.size;
-        stats.push(`${sess.items} ${t("sf.items")}`);
+        if (parseSize(sess.size) > 0) freed = t("sf.freedFmt", { size: sess.size });
+        stats.push(t("sf.nItems", { n: sess.items }));
         const a = sess.actions || {};
         if (a.removed) stats.push(t("hi.removed", { n: a.removed }));
         if (a.trashed) stats.push(t("hi.trashed", { n: a.trashed }));
@@ -788,7 +891,7 @@ async function sfRun(mod) {
 
   const baseCmd = conf.sections ? "mole clean </dev/null" : conf.runCmd;
   if (useSystem) {
-    const ap = await inv("ensure_askpass");
+    const ap = await inv("ensure_askpass", { lang });
     runPtyTask(`export SUDO_ASKPASS=${sh(ap)}; sudo -A -v && ${baseCmd}`, onLine, onDone);
   } else {
     runTask("run-" + mod, baseCmd, onLine, onDone);
@@ -964,14 +1067,14 @@ async function stTick() {
 }
 function stRender(s) {
   if (currentView !== "status") return;
-  $("#st-meta").textContent = `${s.hardware?.model || ""} · ${s.hardware?.cpu_model || ""} · ${s.hardware?.os_version || ""} · up ${s.uptime || "?"}`;
+  $("#st-meta").textContent = `${s.hardware?.model || ""} · ${s.hardware?.cpu_model || ""} · ${s.hardware?.os_version || ""} · ${t("st.uptime", { t: s.uptime || "?" })}`;
   const g = $("#st-grid");
   g.innerHTML = "";
 
   const score = s.health_score ?? "—";
   g.appendChild(h(`
     <div class="glass st-card">
-      <h4>${lang === "zh" ? "健康评分" : "HEALTH"}</h4>
+      <h4>${esc(t("st.health"))}</h4>
       <p class="st-big grad-num" style="font-size:34px">${score}</p>
       <p class="muted">${esc(s.health_score_msg || "")}</p>
     </div>`));
@@ -990,10 +1093,10 @@ function stRender(s) {
     const m = s.memory;
     g.appendChild(h(`
       <div class="glass st-card">
-        <h4>${lang === "zh" ? "内存" : "MEMORY"}</h4>
+        <h4>${esc(t("st.memory"))}</h4>
         <p class="st-big">${Math.round(m.used_percent)}%</p>
         <div class="bar-track"><div class="bar-fill" style="width:${m.used_percent}%"></div></div>
-        <div class="kv" style="margin-top:8px"><span>${fmtBytes(m.used)} / ${fmtBytes(m.total)}</span><b>swap ${fmtBytes(m.swap_used || 0)}</b></div>
+        <div class="kv" style="margin-top:8px"><span>${fmtBytes(m.used)} / ${fmtBytes(m.total)}</span><b>${esc(t("st.swap", { size: fmtBytes(m.swap_used || 0) }))}</b></div>
       </div>`));
   }
   (Array.isArray(s.disks) ? s.disks : []).slice(0, 3).forEach((d) => {
@@ -1002,7 +1105,7 @@ function stRender(s) {
     const detail = d.used && d.total ? `${fmtBytes(d.used)} / ${fmtBytes(d.total)}` : (d.used_str || "");
     g.appendChild(h(`
       <div class="glass st-card">
-        <h4>${lang === "zh" ? "磁盘" : "DISK"} ${esc(name)}</h4>
+        <h4>${esc(t("st.disk"))} ${esc(name)}</h4>
         <p class="st-big">${Math.round(pct)}%</p>
         <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
         <div class="kv" style="margin-top:8px"><span>${esc(detail)}</span>${s.trash_size ? `<b>🗑 ${esc(String(s.trash_size))}</b>` : ""}</div>
@@ -1012,7 +1115,7 @@ function stRender(s) {
   if (nets.length) {
     const rows = nets.map((n) =>
       `<div class="kv"><span>${esc(n.name)} ${esc(n.ip || "")}</span><b>↓${(n.rx_rate_mbs || 0).toFixed(2)} ↑${(n.tx_rate_mbs || 0).toFixed(2)} MB/s</b></div>`).join("");
-    g.appendChild(h(`<div class="glass st-card"><h4>${lang === "zh" ? "网络" : "NETWORK"}</h4>${rows}</div>`));
+    g.appendChild(h(`<div class="glass st-card"><h4>${esc(t("st.network"))}</h4>${rows}</div>`));
   }
   const procs = Array.isArray(s.top_processes) ? s.top_processes.slice(0, 6) : [];
   if (procs.length) {
@@ -1022,7 +1125,7 @@ function stRender(s) {
       const mem = p.mem ?? p.memory ?? p.mem_percent;
       return `<div class="proc-row"><span class="proc-name">${esc(name)}</span><b>${cpu != null ? Math.round(cpu) + "%" : ""}</b><span class="muted">${mem != null ? (typeof mem === "number" ? Math.round(mem) + "%" : esc(String(mem))) : ""}</span></div>`;
     }).join("");
-    g.appendChild(h(`<div class="glass st-card"><h4>${lang === "zh" ? "占用最高" : "TOP PROCESSES"}</h4>${rows}</div>`));
+    g.appendChild(h(`<div class="glass st-card"><h4>${esc(t("st.top"))}</h4>${rows}</div>`));
   }
 }
 
@@ -1055,7 +1158,7 @@ async function hiEnter() {
           </div>
           <div style="text-align:right">
             <p class="hi-size">${parseSize(s.size) > 0 ? esc(s.size) : "—"}</p>
-            <p class="hi-items">${s.items || 0} ${esc(t("sf.items"))}</p>
+            <p class="hi-items">${esc(t("sf.nItems", { n: s.items || 0 }))}</p>
           </div>
         </div>`));
     });
@@ -1194,7 +1297,7 @@ function renderTouchSettingsCard(info) {
     log.textContent = t("set.touchWorking") + "\n";
     chip.className = "status-chip";
     chip.textContent = t("set.touchWorking");
-    const ap = await inv("ensure_askpass");
+    const ap = await inv("ensure_askpass", { lang });
     runPtyTask(`export SUDO_ASKPASS=${sh(ap)}; sudo -A -v && mole touchid enable </dev/null`,
       (l) => { if (l.trim()) { log.textContent += l + "\n"; log.scrollTop = 1e9; } },
       async () => {
@@ -1337,7 +1440,7 @@ function wireLogButtons(card, idPrefix) {
     b.onclick = async () => {
       log.hidden = false;
       log.textContent = "";
-      const ap = await inv("ensure_askpass");
+      const ap = await inv("ensure_askpass", { lang });
       runPtyTask(`export SUDO_ASKPASS=${sh(ap)}; sudo -A -v && ${b.dataset.sudo}`,
         (l) => { if (l.trim()) { log.textContent += l + "\n"; log.scrollTop = 1e9; } },
         () => { refreshCli(); });

@@ -19,8 +19,8 @@ use std::hash::{Hash, Hasher};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 /// Resource dir of the bundled mole copy, set once at startup.
@@ -45,11 +45,77 @@ struct PtySession {
     killer: Box<dyn ChildKiller + Send + Sync>,
 }
 
+/// One `run_capture` invocation. Task ids are reused by the front-end (e.g.
+/// "scan-clean" on every rescan), so `run` tells invocations apart and
+/// `superseded` silences the events of one that has been replaced.
+struct CaptureTask {
+    run: u64,
+    /// `None` once the task was killed; the entry stays so the finishing
+    /// thread can still report `task-done` for it.
+    child: Option<Child>,
+    superseded: Arc<AtomicBool>,
+}
+
 #[derive(Default)]
 struct AppState {
     session: Mutex<Option<PtySession>>,
     generation: AtomicU64,
-    tasks: Mutex<HashMap<String, Child>>,
+    tasks: Mutex<HashMap<String, CaptureTask>>,
+    task_runs: AtomicU64,
+}
+
+/// Kill and reap a child. Never call this while holding the tasks lock.
+fn kill_and_reap(mut child: Child) {
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+/// Register `child` as the current run of `id`. Returns the child of the run
+/// it replaces, if that one is still alive, for the caller to kill.
+fn register_task(
+    tasks: &Mutex<HashMap<String, CaptureTask>>,
+    id: &str,
+    run: u64,
+    child: Child,
+    superseded: Arc<AtomicBool>,
+) -> Result<Option<Child>, String> {
+    let task = CaptureTask {
+        run,
+        child: Some(child),
+        superseded,
+    };
+    let old = tasks
+        .lock()
+        .map_err(|e| e.to_string())?
+        .insert(id.to_string(), task);
+    Ok(old.and_then(|old| {
+        old.superseded.store(true, Ordering::SeqCst);
+        old.child
+    }))
+}
+
+/// Take the child of `id`'s current run for killing; the entry is kept.
+fn take_task_child(
+    tasks: &Mutex<HashMap<String, CaptureTask>>,
+    id: &str,
+) -> Result<Option<Child>, String> {
+    let mut tasks = tasks.lock().map_err(|e| e.to_string())?;
+    Ok(tasks.get_mut(id).and_then(|t| t.child.take()))
+}
+
+/// Called when a run's output has ended. `None` means the run was superseded
+/// and must stay silent; otherwise its entry is removed and its child (unless
+/// it was killed) is handed back to be waited on outside the lock.
+fn finish_task(
+    tasks: &Mutex<HashMap<String, CaptureTask>>,
+    id: &str,
+    run: u64,
+) -> Option<Option<Child>> {
+    let mut tasks = tasks.lock().ok()?;
+    if tasks.get(id).map(|t| t.run) != Some(run) {
+        return None;
+    }
+    tasks.remove(id).map(|t| t.child)
 }
 
 #[derive(Serialize)]
@@ -200,13 +266,6 @@ fn run_capture(
     id: String,
     command: String,
 ) -> Result<(), String> {
-    {
-        let mut tasks = state.tasks.lock().map_err(|e| e.to_string())?;
-        if let Some(mut old) = tasks.remove(&id) {
-            let _ = old.kill();
-        }
-    }
-
     let full_cmd = format!("{}{}", shell_prelude(), command);
     let mut child = Command::new("/bin/bash")
         .args(["-lc", &full_cmd])
@@ -221,16 +280,21 @@ fn run_capture(
 
     let stdout = child.stdout.take().ok_or("no stdout")?;
     let stderr = child.stderr.take().ok_or("no stderr")?;
-    state
-        .tasks
-        .lock()
-        .map_err(|e| e.to_string())?
-        .insert(id.clone(), child);
+
+    let run = state.task_runs.fetch_add(1, Ordering::SeqCst) + 1;
+    let superseded = Arc::new(AtomicBool::new(false));
+    if let Some(old) = register_task(&state.tasks, &id, run, child, superseded.clone())? {
+        kill_and_reap(old);
+    }
 
     let spawn_reader = |stream: Box<dyn Read + Send>, app: AppHandle, id: String| {
+        let superseded = superseded.clone();
         std::thread::spawn(move || {
             let reader = BufReader::new(stream);
             for line in reader.split(b'\n').flatten() {
+                if superseded.load(Ordering::SeqCst) {
+                    continue; // keep draining so the child never blocks on a full pipe
+                }
                 let text = String::from_utf8_lossy(&line);
                 // Spinner frames rewrite the line with \r; keep the last segment.
                 let text = text.rsplit('\r').next().unwrap_or("").to_string();
@@ -246,17 +310,11 @@ fn run_capture(
     std::thread::spawn(move || {
         let _ = h1.join();
         let _ = h2.join();
-        let code = {
-            let binding = app2.state::<AppState>();
-            let mut tasks = match binding.tasks.lock() {
-                Ok(t) => t,
-                Err(_) => return,
-            };
-            match tasks.remove(&id) {
-                Some(mut child) => child.wait().ok().and_then(|s| s.code()),
-                None => None,
-            }
+        let Some(child) = finish_task(&app2.state::<AppState>().tasks, &id, run) else {
+            return; // superseded by a newer run of the same id
         };
+        // Wait outside the lock so other tasks are never blocked on this one.
+        let code = child.and_then(|mut c| c.wait().ok().and_then(|s| s.code()));
         let _ = app2.emit("task-done", serde_json::json!({ "id": id, "code": code }));
     });
 
@@ -265,9 +323,8 @@ fn run_capture(
 
 #[tauri::command]
 fn kill_task(state: State<'_, AppState>, id: String) -> Result<(), String> {
-    let mut tasks = state.tasks.lock().map_err(|e| e.to_string())?;
-    if let Some(mut child) = tasks.remove(&id) {
-        let _ = child.kill();
+    if let Some(child) = take_task_child(&state.tasks, &id)? {
+        kill_and_reap(child);
     }
     Ok(())
 }
@@ -330,17 +387,39 @@ fn mole_root() -> Result<String, String> {
     Err("mole not found".into())
 }
 
+/// Prompt text and button labels (cancel, confirm) of the askpass dialog.
+/// Must stay free of `"`, `'` and `\`: it is embedded in an AppleScript
+/// string inside a single-quoted shell argument.
+fn askpass_texts(lang: Option<&str>) -> (&'static str, &'static str, &'static str) {
+    match lang {
+        Some("ko") => (
+            "MoleUI에서 시스템 수준 작업을 실행하려면 관리자 암호가 필요합니다.",
+            "취소",
+            "확인",
+        ),
+        Some("zh") => ("MoleUI 需要管理员权限来执行系统级操作", "取消", "好"),
+        _ => (
+            "MoleUI needs administrator access for system-level operations",
+            "Cancel",
+            "OK",
+        ),
+    }
+}
+
+fn askpass_script(lang: Option<&str>) -> String {
+    let (prompt, cancel, ok) = askpass_texts(lang);
+    format!(
+        "#!/bin/bash\nPW=$(osascript -e 'text returned of (display dialog \"{prompt}\" with title \"MoleUI\" default answer \"\" with hidden answer buttons {{\"{cancel}\",\"{ok}\"}} default button 2 cancel button 1 with icon caution)' 2>/dev/null) || exit 1\nprintf '%s\\n' \"$PW\"\n"
+    )
+}
+
 /// Write the GUI askpass helper used for `sudo -A`, returns its path.
 #[tauri::command]
-fn ensure_askpass(app: AppHandle) -> Result<String, String> {
+fn ensure_askpass(app: AppHandle, lang: Option<String>) -> Result<String, String> {
     let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let p = dir.join("askpass.sh");
-    let script = r#"#!/bin/bash
-PW=$(osascript -e 'text returned of (display dialog "MoleUI 需要管理员权限来执行系统级操作\nMoleUI needs administrator access for system-level operations" with title "MoleUI" default answer "" with hidden answer buttons {"取消","好"} default button 2 with icon caution)' 2>/dev/null) || exit 1
-printf '%s\n' "$PW"
-"#;
-    std::fs::write(&p, script).map_err(|e| e.to_string())?;
+    std::fs::write(&p, askpass_script(lang.as_deref())).map_err(|e| e.to_string())?;
     Command::new("chmod")
         .args(["700", p.to_str().unwrap_or_default()])
         .status()
@@ -628,6 +707,64 @@ mod tests {
         let found = mole_root_from_path(root.join("bin/mole").to_str().unwrap()).unwrap();
         assert_eq!(found, canonical_path(&root));
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    fn sleeper() -> Child {
+        Command::new("/bin/sleep").arg("30").spawn().unwrap()
+    }
+
+    #[test]
+    fn superseded_run_cannot_steal_the_new_child() {
+        let tasks = Mutex::new(HashMap::new());
+        let old_flag = Arc::new(AtomicBool::new(false));
+        let new_flag = Arc::new(AtomicBool::new(false));
+
+        assert!(register_task(&tasks, "scan", 1, sleeper(), old_flag.clone())
+            .unwrap()
+            .is_none());
+        let old = register_task(&tasks, "scan", 2, sleeper(), new_flag.clone())
+            .unwrap()
+            .expect("replaced child is handed back");
+        kill_and_reap(old);
+        assert!(old_flag.load(Ordering::SeqCst));
+        assert!(!new_flag.load(Ordering::SeqCst));
+
+        // The old run finishing must leave the new run alone and stay silent.
+        assert!(finish_task(&tasks, "scan", 1).is_none());
+        assert!(tasks.lock().unwrap().contains_key("scan"));
+
+        let child = finish_task(&tasks, "scan", 2).unwrap().unwrap();
+        assert!(tasks.lock().unwrap().is_empty());
+        kill_and_reap(child);
+    }
+
+    #[test]
+    fn killed_run_still_reports_done_without_a_child() {
+        let tasks = Mutex::new(HashMap::new());
+        register_task(&tasks, "run", 1, sleeper(), Arc::new(AtomicBool::new(false))).unwrap();
+
+        kill_and_reap(take_task_child(&tasks, "run").unwrap().unwrap());
+        assert!(take_task_child(&tasks, "run").unwrap().is_none());
+
+        assert!(matches!(finish_task(&tasks, "run", 1), Some(None)));
+        assert!(tasks.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn askpass_script_is_localized_and_shell_safe() {
+        for lang in [Some("ko"), Some("zh"), Some("en"), None, Some("fr")] {
+            let (prompt, cancel, ok) = askpass_texts(lang);
+            for text in [prompt, cancel, ok] {
+                assert!(!text.contains(['"', '\'', '\\']), "{text}");
+            }
+            let script = askpass_script(lang);
+            assert!(script.starts_with("#!/bin/bash\n"));
+            assert!(script.contains(prompt));
+            assert!(script.contains("cancel button 1"));
+            assert!(script.ends_with("printf '%s\\n' \"$PW\"\n"));
+        }
+        assert!(askpass_script(Some("ko")).contains("{\"취소\",\"확인\"}"));
+        assert_eq!(askpass_texts(Some("fr")), askpass_texts(None));
     }
 
     #[test]
